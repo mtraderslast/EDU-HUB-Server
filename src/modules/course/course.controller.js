@@ -5,7 +5,7 @@ import { ROLES } from "../../utils/roles.js";
 import { FREE_GATEWAY, PAYMENT_STATUS } from "../payment-services/constants.js";
 import { syncPendingPayment } from "../payment-services/paymentManager.js";
 import Enrollment from "../enrollment/enrollment.model.js";
-import { createCourseZodSchema, updateCourseZodSchema } from "./course.validation.js";
+import { createCourseZodSchema, formatCourseValidationError, updateCourseZodSchema } from "./course.validation.js";
 import Course from "./course.model.js";
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -95,7 +95,7 @@ export const createCourse = catchAsync(async (req, res) => {
     const parsed = createCourseZodSchema.safeParse(body);
 
     if (!parsed.success) {
-        throw new AppError(400, `Validation failed: ${parsed.error.issues[0]?.message || 'Invalid input'}`);
+        throw new AppError(400, formatCourseValidationError(parsed.error));
     }
 
     const newCourse = await Course.create({
@@ -331,7 +331,7 @@ export const updateCourse = catchAsync(async (req, res) => {
     const parsed = updateCourseZodSchema.safeParse(body);
 
     if (!parsed.success) {
-        throw new AppError(400, `Validation failed: ${parsed.error.issues[0]?.message || 'Invalid input'}`);
+        throw new AppError(400, formatCourseValidationError(parsed.error));
     }
 
     const updates = Object.fromEntries(

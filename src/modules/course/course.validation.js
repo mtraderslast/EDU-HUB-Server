@@ -174,3 +174,53 @@ export const createCourseZodSchema = z.object({
 });
 
 export const updateCourseZodSchema = createCourseZodSchema.partial();
+
+const FIELD_LABELS = {
+    title: 'Course title',
+    category: 'Category',
+    description: 'Description',
+    image: 'Thumbnail URL',
+    price: 'Price',
+    duration: 'Duration',
+    targetAudience: 'Target audience',
+    tags: 'Tags',
+    level: 'Level',
+    whatYouWillLearn: 'What you will learn',
+    requirements: 'Requirements',
+    lessons: 'Lessons',
+    videoUrl: 'YouTube URL',
+    provider: 'Video provider',
+    isPreview: 'Free preview',
+    order: 'Lesson order',
+    certificateProvided: 'Certificate',
+    status: 'Status',
+    ratingsAverage: 'Rating'
+};
+
+const labelForIssuePath = (path = []) => path.reduce((text, part, index) => {
+    if (path[index - 1] === 'lessons' && typeof part === 'number') {
+        return `Lesson ${part + 1}`;
+    }
+
+    if (typeof part === 'number') {
+        return `${text} item ${part + 1}`;
+    }
+
+    const name = FIELD_LABELS[part] || String(part);
+    if (!text) return name;
+    if (text.startsWith('Lesson ')) return `${text} ${name}`;
+    return name;
+}, '');
+
+export const formatCourseValidationError = (error) => {
+    const issue = error?.issues?.[0];
+    if (!issue) return 'Invalid course details';
+
+    const label = labelForIssuePath(issue.path);
+
+    if (issue.code === 'invalid_type' && (issue.input === undefined || issue.input === null)) {
+        return `${label || 'A required field'} is missing. Fill it in and submit again.`;
+    }
+
+    return label ? `${label}: ${issue.message}` : issue.message;
+};
