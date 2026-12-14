@@ -1,4 +1,44 @@
-import mongoose, { Schema, model } from 'mongoose';
+import mongoose, { Schema } from 'mongoose';
+
+const lessonSchema = new Schema(
+    {
+        title: {
+            type: String,
+            required: [true, 'Lesson title is required'],
+            trim: true,
+            maxlength: [200, 'Lesson title cannot exceed 200 characters']
+        },
+        videoUrl: {
+            type: String,
+            required: [true, 'Lesson video URL is required'],
+            trim: true
+        },
+        provider: {
+            type: String,
+            enum: {
+                values: ['youtube'],
+                message: '{VALUE} is not a supported video provider'
+            },
+            default: 'youtube'
+        },
+        duration: {
+            type: String,
+            trim: true,
+            default: '',
+            maxlength: [30, 'Lesson duration cannot exceed 30 characters']
+        },
+        isPreview: {
+            type: Boolean,
+            default: false
+        },
+        order: {
+            type: Number,
+            default: 0,
+            min: [0, 'Lesson order cannot be negative']
+        }
+    },
+    { _id: true }
+);
 
 const courseSchema = new mongoose.Schema(
     {
@@ -38,8 +78,11 @@ const courseSchema = new mongoose.Schema(
         },
         videoUrl: {
             type: String,
-            required: [true, 'YouTube video URL is required'],
             trim: true
+        },
+        lessons: {
+            type: [lessonSchema],
+            default: []
         },
         price: {
             type: Number,

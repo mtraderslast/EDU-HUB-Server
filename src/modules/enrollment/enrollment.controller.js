@@ -140,7 +140,8 @@ export const getMyEnrolledCourses = catchAsync(async (req, res) => {
                 "courseDetails.whatYouWillLearn": 1,
                 "courseDetails.certificateProvided": 1,
                 "courseDetails.ratingsAverage": 1,
-                "courseDetails.videoUrl": 1
+                "courseDetails.videoUrl": 1,
+                "courseDetails.lessons": 1
             }
         }
     ]);
