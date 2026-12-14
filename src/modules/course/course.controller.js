@@ -30,10 +30,59 @@ const hasCourseVideoAccess = async (user, courseId) => {
     return Boolean(enrollment);
 };
 
-const toCoursePayload = (course, includeVideoUrl) => {
-    const data = typeof course.toObject === "function" ? course.toObject() : { ...course };
+const resolveLessons = (course) => {
+    const stored = Array.isArray(course.lessons) ? course.lessons : [];
 
-    if (!includeVideoUrl) {
+    if (stored.length > 0) {
+        return [...stored].sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
+    }
+
+    if (!course.videoUrl) {
+        return [];
+    }
+
+    return [
+        {
+            title: course.title || "Course video",
+            videoUrl: course.videoUrl,
+            provider: "youtube",
+            duration: "",
+            isPreview: false,
+            order: 0
+        }
+    ];
+};
+
+const presentLesson = (lesson, canWatch) => {
+    const presented = {
+        title: lesson.title,
+        duration: lesson.duration || "",
+        provider: lesson.provider || "youtube",
+        isPreview: Boolean(lesson.isPreview),
+        order: Number.isFinite(lesson.order) ? lesson.order : 0,
+        videoUrl: canWatch ? lesson.videoUrl : null
+    };
+
+    if (lesson._id) {
+        presented._id = lesson._id;
+    }
+
+    return presented;
+};
+
+const presentLessons = (course, fullAccess) =>
+    resolveLessons(course).map((lesson) =>
+        presentLesson(lesson, fullAccess || Boolean(lesson.isPreview))
+    );
+
+const toCoursePayload = (course, fullAccess) => {
+    const data = typeof course.toObject === "function" ? course.toObject() : { ...course };
+    const lessons = presentLessons(data, fullAccess);
+
+    data.lessons = lessons;
+    data.lessonCount = lessons.length;
+
+    if (!fullAccess) {
         delete data.videoUrl;
     }
 
@@ -53,6 +102,7 @@ export const createCourse = catchAsync(async (req, res) => {
         ...parsed.data,
         status: "Published",
         ratingsAverage: 5,
+        videoUrl: undefined
     });
 
     return res.status(201).json({
@@ -94,10 +144,11 @@ export const getAllCourses = catchAsync(async (req, res) => {
     sortOptions[sortBy] = sortOrder === 'asc' ? 1 : -1;
 
     const courses = await Course.find(query)
-        .select('_id title category description image price level')
+        .select('_id title category description image price level lessons._id videoUrl')
         .sort(sortOptions)
         .skip(skip)
-        .limit(limitNumber);
+        .limit(limitNumber)
+        .lean();
 
     const totalCourses = await Course.countDocuments(query);
     const totalPages = Math.ceil(totalCourses / limitNumber);
@@ -111,7 +162,10 @@ export const getAllCourses = catchAsync(async (req, res) => {
             total: totalCourses,
             totalPages: totalPages
         },
-        data: courses
+        data: courses.map(({ lessons, videoUrl, ...course }) => ({
+            ...course,
+            lessonCount: Array.isArray(lessons) && lessons.length > 0 ? lessons.length : (videoUrl ? 1 : 0)
+        }))
     });
 });
 
@@ -191,7 +245,12 @@ export const getMyCourses = catchAsync(async (req, res) => {
                     whatYouWillLearn: course.whatYouWillLearn,
                     certificateProvided: course.certificateProvided,
                     ratingsAverage: course.ratingsAverage,
-                    videoUrl: course.videoUrl
+                    videoUrl: course.videoUrl,
+                    lessonCount: resolveLessons(course).length,
+                    lessons: presentLessons(
+                        course,
+                        enrollment.paymentStatus === PAYMENT_STATUS.SUCCESS && enrollment.isAccessGranted
+                    )
                 }
                 : {
                     _id: enrollment.courseId,
@@ -279,9 +338,15 @@ export const updateCourse = catchAsync(async (req, res) => {
         Object.entries(parsed.data).filter(([key]) => Object.prototype.hasOwnProperty.call(body, key))
     );
 
+    const updateDoc = { $set: updates };
+
+    if (Object.prototype.hasOwnProperty.call(updates, "lessons")) {
+        updateDoc.$unset = { videoUrl: "" };
+    }
+
     const updatedCourse = await Course.findByIdAndUpdate(
         id,
-        { $set: updates },
+        updateDoc,
         { new: true, runValidators: true }
     );
 

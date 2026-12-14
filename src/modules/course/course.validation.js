@@ -46,6 +46,48 @@ const videoUrlSchema = z
     .url('Please provide a valid video URL')
     .refine(isYouTubeUrl, 'Please provide a valid YouTube video URL');
 
+const lessonSchema = z.object({
+    title: z
+        .string({
+            required_error: 'Lesson title is required'
+        })
+        .trim()
+        .min(2, 'Lesson title should be at least 2 characters')
+        .max(200, 'Lesson title cannot exceed 200 characters'),
+    videoUrl: videoUrlSchema,
+    provider: z.literal('youtube').optional().default('youtube'),
+    duration: z
+        .string()
+        .trim()
+        .max(30, 'Lesson duration cannot exceed 30 characters')
+        .optional()
+        .default(''),
+    isPreview: z.boolean().optional().default(false),
+    order: z.number().int().nonnegative().optional()
+});
+
+// Each lesson keeps its own preview flag. Locked is the default.
+const normalizeLessons = (lessons) =>
+    lessons.map((lesson, index) => ({
+        title: lesson.title.trim(),
+        videoUrl: lesson.videoUrl.trim(),
+        provider: 'youtube',
+        duration: String(lesson.duration || '').trim(),
+        isPreview: Boolean(lesson.isPreview),
+        order: index
+    }));
+
+const lessonsSchema = z
+    .array(lessonSchema, {
+        error: (issue) =>
+            issue.input === undefined || issue.input === null
+                ? 'At least one lesson is required'
+                : undefined
+    })
+    .min(1, 'At least one lesson is required')
+    .max(200, 'A course cannot have more than 200 lessons')
+    .transform(normalizeLessons);
+
 export const createCourseZodSchema = z.object({
     title: z
         .string({
@@ -86,7 +128,7 @@ export const createCourseZodSchema = z.object({
         })
         .url('Please provide a valid image URL'),
 
-    videoUrl: videoUrlSchema,
+    lessons: lessonsSchema,
 
     price: z
         .number({
